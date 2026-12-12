@@ -1,0 +1,2303 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether Chess 3D — 100,000 ELO Grandmaster Edition</title>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Bootstrap 5.3 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+  <!-- Three.js & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <!-- Chess.js Engine -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+  <style>
+    :root {
+      --glass-bg: rgba(17, 24, 39, 0.58);
+      --glass-bg-strong: rgba(13, 18, 30, 0.82);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --glass-highlight: rgba(255, 255, 255, 0.06);
+      --accent-cyan: #38bdf8;
+      --accent-purple: #a855f7;
+      --accent-gold: #fbbf24;
+      --accent-emerald: #10b981;
+      --accent-rose: #f43f5e;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      overflow-x: hidden;
+      background: #070b14;
+      color: #f8fafc;
+      position: relative;
+    }
+
+    /* Animated Nebula Mesh Backdrop */
+    .nebula-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 15% 20%, rgba(56, 189, 248, 0.18), transparent 42%),
+        radial-gradient(circle at 85% 25%, rgba(168, 85, 247, 0.22), transparent 45%),
+        radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.14), transparent 50%),
+        linear-gradient(135deg, #060913 0%, #0d1528 50%, #090d1a 100%);
+      animation: nebulaShift 18s ease-in-out infinite alternate;
+    }
+
+    @keyframes nebulaShift {
+      0% { filter: hue-rotate(0deg) brightness(1); }
+      100% { filter: hue-rotate(18deg) brightness(1.08); }
+    }
+
+    /* Frosted Glassmorphism Cards & Panels */
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--glass-border);
+      border-radius: 1.15rem;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .glass-subcard {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 0.85rem;
+    }
+
+    .glass-navbar {
+      background: rgba(10, 15, 28, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--glass-border);
+    }
+
+    .modal-content.glass-modal {
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 1.25rem;
+      box-shadow: 0 25px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* 3D Canvas Container */
+    #canvas-wrapper {
+      position: relative;
+      width: 100%;
+      height: 68vh;
+      min-height: 460px;
+      border-radius: 1.15rem;
+      overflow: hidden;
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      background: radial-gradient(circle at center, rgba(30, 41, 59, 0.45), rgba(7, 11, 20, 0.9));
+    }
+
+    @media (min-width: 992px) {
+      #canvas-wrapper {
+        height: calc(100vh - 115px);
+        min-height: 600px;
+      }
+    }
+
+    #chess-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #chess-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Floating Overlays inside 3D Viewport */
+    .viewport-hud-top {
+      position: absolute;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      z-index: 10;
+    }
+
+    .viewport-hud-bottom {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      right: 14px;
+      pointer-events: none;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    .hud-pill {
+      pointer-events: auto;
+      background: rgba(10, 15, 28, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 0.85rem;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Custom Glass Buttons */
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f1f5f9;
+      border-radius: 0.7rem;
+      transition: all 0.2s ease;
+    }
+
+    .btn-glass:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.3);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+
+    .btn-glass.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.3), rgba(168, 85, 247, 0.3));
+      border-color: var(--accent-cyan);
+      color: #fff;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.25);
+    }
+
+    .btn-gradient-primary {
+      background: linear-gradient(135deg, #0284c7, #7c3aed);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: #fff;
+      font-weight: 600;
+      border-radius: 0.75rem;
+      box-shadow: 0 4px 18px rgba(124, 58, 237, 0.35);
+      transition: all 0.2s ease;
+    }
+
+    .btn-gradient-primary:hover {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+      color: #fff;
+    }
+
+    /* ELO Tier Badges */
+    .tier-badge {
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      padding: 0.32rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .tier-novice { background: rgba(148, 163, 184, 0.2); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.4); }
+    .tier-club { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .tier-master { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45); }
+    .tier-gm { background: rgba(245, 158, 11, 0.22); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.5); }
+    .tier-supergm { background: rgba(244, 63, 94, 0.22); color: #fda4af; border: 1px solid rgba(244, 63, 94, 0.5); }
+    .tier-titan { background: rgba(168, 85, 247, 0.25); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.55); }
+    .tier-celestial {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.3), rgba(168, 85, 247, 0.3));
+      color: #fff;
+      border: 1px solid #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.35);
+    }
+    .tier-omniscient {
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.35), rgba(244, 63, 94, 0.35), rgba(168, 85, 247, 0.35));
+      color: #fef08a;
+      border: 1px solid #fbbf24;
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.45);
+    }
+
+    /* Scrollbars */
+    .custom-scroll {
+      max-height: 220px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+    }
+
+    /* Move List Table */
+    .move-row:nth-child(odd) {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    /* Range Slider Styling */
+    .form-range::-webkit-slider-thumb {
+      background: linear-gradient(135deg, #38bdf8, #a855f7);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.6);
+    }
+
+    /* Promotion Piece Button */
+    .promo-choice {
+      font-size: 2.4rem;
+      width: 72px;
+      height: 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 1rem;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      transition: all 0.2s;
+      cursor: pointer;
+    }
+
+    .promo-choice:hover {
+      background: rgba(56, 189, 248, 0.25);
+      border-color: #38bdf8;
+      transform: scale(1.06);
+    }
+
+    /* Toast Notification */
+    #toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+    }
+
+    .glass-toast {
+      background: rgba(15, 23, 42, 0.9);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #fff;
+      border-radius: 0.85rem;
+    }
+
+    /* AI Thinking Pulse */
+    .thinking-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #38bdf8;
+      animation: pulseDot 1s infinite ease-in-out;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(0.75); opacity: 0.4; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div class="nebula-bg"></div>
+
+  <!-- Top Glass Navbar -->
+  <nav class="navbar navbar-expand-lg glass-navbar sticky-top py-2 px-3 mb-3">
+    <div class="container-fluid">
+      <a class="navbar-brand d-flex align-items-center gap-2 fw-bold text-white" href="#">
+        <span class="d-inline-flex align-items-center justify-content-center rounded-3 p-2" style="background: linear-gradient(135deg, #0284c7, #7c3aed);">
+          <i class="bi bi-suit-spade-fill fs-5"></i>
+        </span>
+        <div>
+          <span class="tracking-tight">AETHER CHESS <span class="text-info">3D</span></span>
+          <span class="badge bg-warning text-dark ms-1 font-mono" style="font-size: 0.65rem;">MAX 100K ELO</span>
+        </div>
+      </a>
+
+      <div class="d-flex align-items-center gap-2 ms-auto">
+        <!-- Player ELO Summary Pill -->
+        <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill glass-subcard">
+          <i class="bi bi-trophy-fill text-warning"></i>
+          <span class="small text-secondary">Rating:</span>
+          <span id="nav-player-elo" class="fw-bold font-mono text-info">1,200</span>
+          <span id="nav-player-tier" class="tier-badge tier-club">Club</span>
+        </div>
+
+        <!-- Sound Toggle -->
+        <button id="btn-sound-toggle" class="btn btn-glass btn-sm px-2 py-1" title="Toggle Sound Effects">
+          <i id="sound-icon" class="bi bi-volume-up-fill fs-6"></i>
+        </button>
+
+        <!-- Leaderboard & JSON Modal Trigger -->
+        <button class="btn btn-glass btn-sm d-flex align-items-center gap-1 px-3 py-1" data-bs-toggle="modal" data-bs-target="#leaderboardModal">
+          <i class="bi bi-bar-chart-line-fill text-warning"></i>
+          <span class="d-none d-sm-inline">Leaderboard & JSON</span>
+        </button>
+
+        <!-- Rules / Help Trigger -->
+        <button class="btn btn-glass btn-sm px-2 py-1" data-bs-toggle="modal" data-bs-target="#infoModal" title="ELO Tiers & Controls">
+          <i class="bi bi-info-circle fs-6"></i>
+        </button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Responsive Layout -->
+  <div class="container-fluid px-3 pb-4">
+    <div class="row g-3">
+
+      <!-- Left Sidebar: Player Profile, AI Difficulty (up to 100,000 ELO) & Board Settings -->
+      <div class="col-lg-3 d-flex flex-column gap-3 order-2 order-lg-1">
+
+        <!-- Player Profile Card -->
+        <div class="glass-card p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-uppercase small fw-bold text-secondary tracking-wider">
+              <i class="bi bi-person-badge me-1 text-info"></i> Commander Profile
+            </span>
+            <button id="btn-edit-name" class="btn btn-link btn-sm text-info p-0 text-decoration-none">
+              <i class="bi bi-pencil-square"></i> Edit
+            </button>
+          </div>
+
+          <div class="d-flex align-items-center gap-3 mb-3">
+            <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold fs-4 text-white shadow"
+                 style="width: 50px; height: 50px; background: linear-gradient(135deg, #38bdf8, #a855f7);">
+              <span id="player-avatar-letter">A</span>
+            </div>
+            <div class="flex-grow-1 min-w-0">
+              <h6 id="player-display-name" class="mb-0 fw-bold text-truncate">AetherPlayer</h6>
+              <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+                <span id="player-elo-display" class="font-mono fw-bold fs-5 text-white">1,200</span>
+                <span id="player-tier-badge" class="tier-badge tier-club">Club Player</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Progress toward 100,000 ELO -->
+          <div class="mb-2">
+            <div class="d-flex justify-content-between small text-secondary mb-1">
+              <span>Ascension to 100,000 ELO</span>
+              <span id="elo-progress-pct" class="font-mono text-info">1.20%</span>
+            </div>
+            <div class="progress" style="height: 6px; background: rgba(255,255,255,0.08);">
+              <div id="elo-progress-bar" class="progress-bar" role="progressbar" style="width: 1.2%; background: linear-gradient(90deg, #38bdf8, #a855f7, #fbbf24);"></div>
+            </div>
+          </div>
+
+          <!-- Stats Grid -->
+          <div class="row g-2 text-center mt-2">
+            <div class="col-4">
+              <div class="glass-subcard py-1 px-2">
+                <div class="small text-secondary" style="font-size: 0.7rem;">WINS</div>
+                <div id="stat-wins" class="fw-bold text-success font-mono">0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="glass-subcard py-1 px-2">
+                <div class="small text-secondary" style="font-size: 0.7rem;">LOSSES</div>
+                <div id="stat-losses" class="fw-bold text-danger font-mono">0</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="glass-subcard py-1 px-2">
+                <div class="small text-secondary" style="font-size: 0.7rem;">STREAK</div>
+                <div id="stat-streak" class="fw-bold text-warning font-mono">0</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AI Opponent & 100,000 ELO Engine Card -->
+        <div class="glass-card p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-uppercase small fw-bold text-secondary">
+              <i class="bi bi-cpu-fill me-1 text-purple"></i> AI Engine Rating
+            </span>
+            <span id="ai-tier-badge" class="tier-badge tier-master">Master</span>
+          </div>
+
+          <div class="d-flex align-items-baseline justify-content-between mb-1">
+            <span id="ai-elo-value" class="font-mono fw-bold fs-4 text-info">2,400</span>
+            <span class="small text-secondary font-mono">MAX: 100,000</span>
+          </div>
+
+          <!-- Non-linear slider mapped from 400 to 100,000 ELO -->
+          <input type="range" class="form-range mb-2" id="ai-elo-slider" min="0" max="100" step="1" value="35">
+
+          <!-- Quick ELO Tier Presets -->
+          <div class="d-flex flex-wrap gap-1 mb-3">
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn" data-elo="600" style="font-size: 0.72rem;">600</button>
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn" data-elo="1500" style="font-size: 0.72rem;">1.5K</button>
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn" data-elo="3000" style="font-size: 0.72rem;">3K GM</button>
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn" data-elo="15000" style="font-size: 0.72rem;">15K Titan</button>
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn" data-elo="50000" style="font-size: 0.72rem;">50K</button>
+            <button class="btn btn-glass btn-sm py-0 px-2 font-mono ai-preset-btn text-warning" data-elo="100000" style="font-size: 0.72rem;">100K GOD</button>
+          </div>
+
+          <!-- High-Stakes ELO Accelerator Toggle -->
+          <div class="form-check form-switch glass-subcard p-2 ps-5 mb-2">
+            <input class="form-check-input" type="checkbox" id="hyper-elo-toggle" checked>
+            <label class="form-check-label small" for="hyper-elo-toggle">
+              <strong>100K Ascension Boost</strong>
+              <span class="d-block text-secondary" style="font-size: 0.72rem;">Scales ELO gains dynamically for 100K climb</span>
+            </label>
+          </div>
+
+          <!-- Play Side Selector -->
+          <div class="d-flex gap-2 mt-2">
+            <button id="btn-side-white" class="btn btn-glass btn-sm flex-fill active">
+              <i class="bi bi-circle-fill text-white me-1"></i> Play White
+            </button>
+            <button id="btn-side-black" class="btn btn-glass btn-sm flex-fill">
+              <i class="bi bi-circle-fill text-dark me-1"></i> Play Black
+            </button>
+          </div>
+        </div>
+
+        <!-- 3D Board Aesthetics & Camera Presets -->
+        <div class="glass-card p-3">
+          <span class="text-uppercase small fw-bold text-secondary d-block mb-2">
+            <i class="bi bi-palette-fill me-1 text-warning"></i> 3D Board Theme
+          </span>
+          <div class="btn-group w-100 mb-3" role="group">
+            <button type="button" class="btn btn-glass btn-sm active theme-btn" data-theme="obsidian">Obsidian</button>
+            <button type="button" class="btn btn-glass btn-sm theme-btn" data-theme="royal">Walnut</button>
+            <button type="button" class="btn btn-glass btn-sm theme-btn" data-theme="emerald">Jade</button>
+          </div>
+
+          <span class="text-uppercase small fw-bold text-secondary d-block mb-2">
+            <i class="bi bi-camera-video-fill me-1 text-info"></i> Camera Angles
+          </span>
+          <div class="row g-1">
+            <div class="col-6">
+              <button class="btn btn-glass btn-sm w-100 cam-preset-btn" data-cam="default">
+                <i class="bi bi-person me-1"></i> Player View
+              </button>
+            </div>
+            <div class="col-6">
+              <button class="btn btn-glass btn-sm w-100 cam-preset-btn" data-cam="top">
+                <i class="bi bi-grid-3x3 me-1"></i> Top 2D/3D
+              </button>
+            </div>
+            <div class="col-6">
+              <button class="btn btn-glass btn-sm w-100 cam-preset-btn" data-cam="cinematic">
+                <i class="bi bi-film me-1"></i> Cinematic
+              </button>
+            </div>
+            <div class="col-6">
+              <button class="btn btn-glass btn-sm w-100 cam-preset-btn" data-cam="flip">
+                <i class="bi bi-arrow-repeat me-1"></i> Flip Board
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Center Column: Interactive Three.js 3D Chessboard -->
+      <div class="col-lg-6 order-1 order-lg-2">
+        <div id="canvas-wrapper">
+          <!-- Top Floating HUD -->
+          <div class="viewport-hud-top">
+            <div class="hud-pill d-flex align-items-center gap-2">
+              <span id="turn-indicator-dot" class="rounded-circle d-inline-block" style="width: 10px; height: 10px; background: #fff;"></span>
+              <span id="game-status-text" class="fw-semibold">White to Move</span>
+              <span id="ai-thinking-badge" class="badge bg-info text-dark d-none ms-1">
+                <span class="thinking-dot me-1"></span> AI Calculating...
+              </span>
+            </div>
+
+            <div class="hud-pill d-none sm-flex d-sm-flex align-items-center gap-2 text-secondary small">
+              <i class="bi bi-mouse"></i> Drag to Orbit • Scroll to Zoom • Click Piece
+            </div>
+          </div>
+
+          <!-- Three.js Canvas -->
+          <canvas id="chess-canvas"></canvas>
+
+          <!-- Bottom Floating Action Bar -->
+          <div class="viewport-hud-bottom">
+            <div class="d-flex gap-2" style="pointer-events: auto;">
+              <button id="btn-new-game" class="btn btn-gradient-primary btn-sm px-3 py-2">
+                <i class="bi bi-plus-circle me-1"></i> New Match
+              </button>
+              <button id="btn-undo-move" class="btn btn-glass btn-sm px-3 py-2">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Undo
+              </button>
+              <button id="btn-hint-move" class="btn btn-glass btn-sm px-3 py-2 text-warning">
+                <i class="bi bi-lightbulb-fill me-1"></i> Hint
+              </button>
+            </div>
+
+            <div class="hud-pill font-mono small text-info" id="last-move-pill">
+              Ready — 100K ELO Engine Online
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar: Material, Move History & Quick Leaderboard -->
+      <div class="col-lg-3 d-flex flex-column gap-3 order-3">
+
+        <!-- Captured Pieces & Material Advantage -->
+        <div class="glass-card p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-uppercase small fw-bold text-secondary">
+              <i class="bi bi-collection-fill me-1 text-danger"></i> Captured Material
+            </span>
+            <span id="material-diff-badge" class="badge bg-secondary font-mono">Even (0)</span>
+          </div>
+
+          <div class="glass-subcard p-2 mb-2">
+            <div class="small text-secondary mb-1" style="font-size: 0.72rem;">White Captured:</div>
+            <div id="captured-by-white" class="fs-5" style="min-height: 28px; letter-spacing: 2px;">—</div>
+          </div>
+
+          <div class="glass-subcard p-2">
+            <div class="small text-secondary mb-1" style="font-size: 0.72rem;">Black Captured:</div>
+            <div id="captured-by-black" class="fs-5" style="min-height: 28px; letter-spacing: 2px;">—</div>
+          </div>
+        </div>
+
+        <!-- Move History (SAN Notation) -->
+        <div class="glass-card p-3 flex-grow-1 d-flex flex-column">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-uppercase small fw-bold text-secondary">
+              <i class="bi bi-journal-code me-1 text-info"></i> Match Notation
+            </span>
+            <button id="btn-copy-pgn" class="btn btn-glass btn-sm py-0 px-2" style="font-size: 0.75rem;">
+              <i class="bi bi-clipboard me-1"></i> Copy PGN
+            </button>
+          </div>
+
+          <div class="glass-subcard p-2 custom-scroll flex-grow-1" id="move-history-container" style="min-height: 170px; max-height: 240px;">
+            <table class="table table-dark table-borderless table-sm mb-0 font-mono small">
+              <thead>
+                <tr class="text-secondary border-bottom border-secondary border-opacity-25">
+                  <th style="width: 20%;">#</th>
+                  <th style="width: 40%;">White</th>
+                  <th style="width: 40%;">Black</th>
+                </tr>
+              </thead>
+              <tbody id="move-history-body">
+                <tr>
+                  <td colspan="3" class="text-center text-secondary py-3">Make your opening move on the 3D board</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Mini Top Leaderboard & JSON Quick Actions -->
+        <div class="glass-card p-3">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-uppercase small fw-bold text-secondary">
+              <i class="bi bi-trophy-fill me-1 text-warning"></i> Top 100K Standings
+            </span>
+            <button class="btn btn-link btn-sm text-info p-0 text-decoration-none" data-bs-toggle="modal" data-bs-target="#leaderboardModal">
+              Full Table →
+            </button>
+          </div>
+
+          <div id="mini-leaderboard-list" class="d-flex flex-column gap-1 mb-3">
+            <!-- Populated dynamically from JSON -->
+          </div>
+
+          <div class="d-flex gap-2">
+            <button id="btn-quick-export" class="btn btn-glass btn-sm flex-fill">
+              <i class="bi bi-download me-1 text-info"></i> Export JSON
+            </button>
+            <button id="btn-quick-import" class="btn btn-glass btn-sm flex-fill">
+              <i class="bi bi-upload me-1 text-success"></i> Import JSON
+            </button>
+            <input type="file" id="json-file-input" accept=".json" class="d-none">
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Pawn Promotion Modal -->
+  <div class="modal fade" id="promotionModal" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content glass-modal text-center p-3">
+        <h5 class="fw-bold mb-1">Pawn Promotion</h5>
+        <p class="small text-secondary mb-3">Choose a piece to ascend</p>
+        <div class="d-flex justify-content-center gap-2">
+          <div class="promo-choice" data-piece="q">
+            <span>♕</span>
+            <span style="font-size: 0.7rem;" class="text-secondary">Queen</span>
+          </div>
+          <div class="promo-choice" data-piece="r">
+            <span>♖</span>
+            <span style="font-size: 0.7rem;" class="text-secondary">Rook</span>
+          </div>
+          <div class="promo-choice" data-piece="b">
+            <span>♗</span>
+            <span style="font-size: 0.7rem;" class="text-secondary">Bishop</span>
+          </div>
+          <div class="promo-choice" data-piece="n">
+            <span>♘</span>
+            <span style="font-size: 0.7rem;" class="text-secondary">Knight</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over / ELO Result Modal -->
+  <div class="modal fade" id="gameOverModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-modal p-4 text-center">
+        <div id="gameover-icon" class="display-4 mb-2">🏆</div>
+        <h3 id="gameover-title" class="fw-bold mb-1">Checkmate!</h3>
+        <p id="gameover-subtitle" class="text-secondary mb-3">Victory against Stockfish-Aether AI</p>
+
+        <div class="glass-subcard p-3 mb-3">
+          <div class="small text-secondary text-uppercase">ELO Rating Adjustment</div>
+          <div class="d-flex align-items-center justify-content-center gap-3 my-1">
+            <span id="gameover-old-elo" class="font-mono fs-5 text-secondary">1,200</span>
+            <i class="bi bi-arrow-right text-info"></i>
+            <span id="gameover-new-elo" class="font-mono fs-3 fw-bold text-white">1,248</span>
+            <span id="gameover-elo-delta" class="badge bg-success font-mono fs-6">+48</span>
+          </div>
+          <div id="gameover-new-tier" class="mt-1"></div>
+        </div>
+
+        <div class="d-flex justify-content-center gap-2">
+          <button type="button" class="btn btn-glass px-4" data-bs-dismiss="modal">Inspect Board</button>
+          <button type="button" id="btn-modal-rematch" class="btn btn-gradient-primary px-4" data-bs-dismiss="modal">
+            <i class="bi bi-arrow-repeat me-1"></i> Play Again
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Leaderboard & JSON Data Manager Modal -->
+  <div class="modal fade" id="leaderboardModal" tabindex="-1">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content glass-modal">
+        <div class="modal-header border-secondary border-opacity-25">
+          <h5 class="modal-title fw-bold">
+            <i class="bi bi-trophy-fill text-warning me-2"></i> Global 100,000 ELO Leaderboard & JSON Data Store
+          </h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="nav nav-pills mb-3 gap-2" id="lbTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="btn btn-glass active" id="tab-standings" data-bs-toggle="pill" data-bs-target="#pane-standings" type="button">
+                <i class="bi bi-list-ol me-1"></i> Leaderboard (Up to 100,000 ELO)
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="btn btn-glass" id="tab-history" data-bs-toggle="pill" data-bs-target="#pane-history" type="button">
+                <i class="bi bi-clock-history me-1"></i> Match History
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="btn btn-glass" id="tab-json" data-bs-toggle="pill" data-bs-target="#pane-json" type="button">
+                <i class="bi bi-filetype-json me-1 text-warning"></i> Live JSON Database
+              </button>
+            </li>
+          </ul>
+
+          <div class="tab-content">
+            <!-- Standings Tab -->
+            <div class="tab-pane fade show active" id="pane-standings">
+              <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0">
+                  <thead>
+                    <tr class="text-secondary small text-uppercase">
+                      <th>Rank</th>
+                      <th>Player / Entity</th>
+                      <th>Tier Classification</th>
+                      <th>ELO Rating</th>
+                      <th>W / L / D</th>
+                    </tr>
+                  </thead>
+                  <tbody id="full-leaderboard-body">
+                    <!-- Populated via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Match History Tab -->
+            <div class="tab-pane fade" id="pane-history">
+              <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0">
+                  <thead>
+                    <tr class="text-secondary small text-uppercase">
+                      <th>Date</th>
+                      <th>Opponent AI</th>
+                      <th>Result</th>
+                      <th>ELO Change</th>
+                      <th>Moves</th>
+                    </tr>
+                  </thead>
+                  <tbody id="match-history-body">
+                    <!-- Populated via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Live JSON Editor & Inspector Tab -->
+            <div class="tab-pane fade" id="pane-json">
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <span class="small text-secondary">
+                  Inspect, edit, export, or import your complete JSON save file (`aether_chess_3d_data.json`).
+                </span>
+                <div class="d-flex gap-2">
+                  <button id="btn-json-apply" class="btn btn-success btn-sm">
+                    <i class="bi bi-check2-circle me-1"></i> Save Edited JSON
+                  </button>
+                  <button id="btn-json-export-modal" class="btn btn-info btn-sm text-dark fw-semibold">
+                    <i class="bi bi-download me-1"></i> Download .JSON
+                  </button>
+                  <button id="btn-json-reset" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-trash me-1"></i> Reset Default
+                  </button>
+                </div>
+              </div>
+              <textarea id="json-editor-textarea" class="form-control bg-dark text-info font-mono small border-secondary" rows="14" spellcheck="false"></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Info & ELO Tier Guide Modal -->
+  <div class="modal fade" id="infoModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content glass-modal p-3">
+        <div class="modal-header border-secondary border-opacity-25">
+          <h5 class="modal-title fw-bold"><i class="bi bi-stars text-info me-2"></i> 100,000 ELO Ascension Tiers</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body small">
+          <p class="text-secondary">
+            Aether Chess 3D extends traditional Elo ratings up to <strong>100,000 ELO</strong>. Defeat higher-rated AI engines to climb through cosmic tiers:
+          </p>
+          <ul class="list-group list-group-flush bg-transparent mb-3">
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-novice">Novice</span></span> <span class="font-mono">0 – 1,199</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-club">Club Player</span></span> <span class="font-mono">1,200 – 1,999</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-master">Master</span></span> <span class="font-mono">2,000 – 2,499</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-gm">Grandmaster</span></span> <span class="font-mono">2,500 – 4,999</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-supergm">Super GM</span></span> <span class="font-mono">5,000 – 14,999</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-titan">Titan</span></span> <span class="font-mono">15,000 – 49,999</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-celestial">Celestial</span></span> <span class="font-mono">50,000 – 99,999</span>
+            </li>
+            <li class="list-group-item bg-transparent text-light d-flex justify-content-between">
+              <span><span class="tier-badge tier-omniscient">Omniscient</span></span> <span class="font-mono">100,000 ELO</span>
+            </li>
+          </ul>
+          <div class="glass-subcard p-2 text-secondary">
+            <strong>Controls:</strong> Left-click a piece to select, click a highlighted tile to move. Left-drag to rotate camera, right-drag to pan, scroll wheel to zoom.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Player Name Edit Modal -->
+  <div class="modal fade" id="nameModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+      <div class="modal-content glass-modal p-3">
+        <h6 class="fw-bold mb-2">Commander Callsign</h6>
+        <input type="text" id="input-player-name" class="form-control bg-dark text-white border-secondary mb-3" maxlength="20" placeholder="Enter name...">
+        <div class="d-flex justify-content-end gap-2">
+          <button class="btn btn-glass btn-sm" data-bs-dismiss="modal">Cancel</button>
+          <button id="btn-save-name" class="btn btn-gradient-primary btn-sm" data-bs-dismiss="modal">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container"></div>
+
+  <!-- Bootstrap 5 JS Bundle -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    /**
+     * ============================================================================
+     * AETHER CHESS 3D — COMPLETE SINGLE-FILE APPLICATION
+     * Includes:
+     * 1. JSON Storage & Leaderboard Engine (up to 100,000 ELO)
+     * 2. Web Audio API Sound Synthesizer
+     * 3. Three.js Procedural 3D Chessboard, Pieces, Raycasting & Animations
+     * 4. Chess.js Rules Integration + Minimax Alpha-Beta AI (400 to 100,000 ELO)
+     * ============================================================================
+     */
+
+    // ----------------------------------------------------------------------------
+    // 1. DEFAULT JSON SCHEMA & DATA PERSISTENCE
+    // ----------------------------------------------------------------------------
+    const STORAGE_KEY = 'aether_chess_3d_json_v1';
+
+    const DEFAULT_JSON_DATA = {
+      schemaVersion: "1.0.0",
+      maxEloCap: 100000,
+      lastUpdated: new Date().toISOString(),
+      playerProfile: {
+        id: "user_primary",
+        name: "AetherCommander",
+        elo: 1200,
+        peakElo: 1200,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        streak: 0
+      },
+      leaderboard: [
+        { id: "bot_100k", name: "OMEGA-PRIME [AI]", elo: 100000, wins: 9999, losses: 0, draws: 1, isBot: true },
+        { id: "bot_75k", name: "Aetherius Celestial", elo: 75000, wins: 4820, losses: 12, draws: 19, isBot: true },
+        { id: "bot_50k", name: "Chronos Oracle", elo: 50000, wins: 3190, losses: 45, draws: 30, isBot: true },
+        { id: "bot_25k", name: "Hyperion Titan", elo: 25000, wins: 1940, losses: 110, draws: 54, isBot: true },
+        { id: "bot_10k", name: "Valkyrie Super-GM", elo: 10000, wins: 1120, losses: 198, draws: 88, isBot: true },
+        { id: "bot_3500", name: "Stockfish Nebula", elo: 3500, wins: 840, losses: 210, draws: 112, isBot: true },
+        { id: "bot_2600", name: "GM Magnus-V", elo: 2650, wins: 620, losses: 240, draws: 140, isBot: true },
+        { id: "bot_1800", name: "Tactical Knight", elo: 1800, wins: 310, losses: 280, draws: 65, isBot: true },
+        { id: "bot_900", name: "Bronze Squire", elo: 900, wins: 95, losses: 140, draws: 22, isBot: true }
+      ],
+      matchHistory: []
+    };
+
+    let appData = loadAppData();
+
+    function loadAppData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_JSON_DATA);
+        const parsed = JSON.parse(raw);
+        if (!parsed.playerProfile || !Array.isArray(parsed.leaderboard)) {
+          return structuredClone(DEFAULT_JSON_DATA);
+        }
+        return parsed;
+      } catch (e) {
+        console.error("Failed to parse JSON storage, loading defaults:", e);
+        return structuredClone(DEFAULT_JSON_DATA);
+      }
+    }
+
+    function saveAppData() {
+      appData.lastUpdated = new Date().toISOString();
+      appData.playerProfile.elo = Math.max(100, Math.min(100000, Math.round(appData.playerProfile.elo)));
+      if (appData.playerProfile.elo > (appData.playerProfile.peakElo || 0)) {
+        appData.playerProfile.peakElo = appData.playerProfile.elo;
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData, null, 2));
+      refreshAllUI();
+    }
+
+    function getEloTierInfo(elo) {
+      if (elo >= 100000) return { label: "Omniscient", className: "tier-omniscient", icon: "bi-sun-fill" };
+      if (elo >= 50000) return { label: "Celestial", className: "tier-celestial", icon: "bi-stars" };
+      if (elo >= 15000) return { label: "Titan", className: "tier-titan", icon: "bi-lightning-charge-fill" };
+      if (elo >= 5000) return { label: "Super GM", className: "tier-supergm", icon: "bi-fire" };
+      if (elo >= 2500) return { label: "Grandmaster", className: "tier-gm", icon: "bi-award-fill" };
+      if (elo >= 2000) return { label: "Master", className: "tier-master", icon: "bi-gem" };
+      if (elo >= 1200) return { label: "Club Player", className: "tier-club", icon: "bi-shield-shaded" };
+      return { label: "Novice", className: "tier-novice", icon: "bi-circle" };
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById('toast-container');
+      const toastEl = document.createElement('div');
+      const iconMap = {
+        info: 'bi-info-circle-fill text-info',
+        success: 'bi-check-circle-fill text-success',
+        warning: 'bi-exclamation-triangle-fill text-warning',
+        danger: 'bi-x-octagon-fill text-danger'
+      };
+      toastEl.className = 'glass-toast p-3 mb-2 shadow-lg d-flex align-items-center gap-2';
+      toastEl.style.minWidth = '250px';
+      toastEl.innerHTML = `
+        <i class="bi ${iconMap[type] || iconMap.info} fs-5"></i>
+        <div class="small fw-medium">${message}</div>
+      `;
+      container.appendChild(toastEl);
+      setTimeout(() => {
+        toastEl.style.opacity = '0';
+        toastEl.style.transition = 'opacity 0.3s ease';
+        setTimeout(() => toastEl.remove(), 300);
+      }, 3200);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 2. WEB AUDIO API SYNTHESIZER (NO EXTERNAL AUDIO FILES REQUIRED)
+    // ----------------------------------------------------------------------------
+    class SoundFX {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playTone(freq, duration, type = 'sine', gainVal = 0.12, delay = 0) {
+        if (!this.enabled) return;
+        try {
+          this.init();
+          const now = this.ctx.currentTime + delay;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(gainVal, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
+      }
+      move() { this.playTone(320, 0.09, 'triangle', 0.12); }
+      capture() {
+        this.playTone(190, 0.14, 'sawtooth', 0.14);
+        this.playTone(120, 0.18, 'sine', 0.16, 0.03);
+      }
+      check() {
+        this.playTone(587.33, 0.12, 'sine', 0.15);
+        this.playTone(880, 0.22, 'triangle', 0.15, 0.1);
+      }
+      castle() {
+        this.playTone(392, 0.09, 'triangle', 0.12);
+        this.playTone(523.25, 0.12, 'triangle', 0.12, 0.09);
+      }
+      victory() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
+          this.playTone(f, 0.28, 'triangle', 0.14, idx * 0.11);
+        });
+      }
+      defeat() {
+        [392, 349.23, 311.13, 261.63].forEach((f, idx) => {
+          this.playTone(f, 0.3, 'sawtooth', 0.1, idx * 0.13);
+        });
+      }
+    }
+    const sfx = new SoundFX();
+
+    // ----------------------------------------------------------------------------
+    // 3. CHESS GAME STATE & AI ENGINE (400 TO 100,000 ELO)
+    // ----------------------------------------------------------------------------
+    const chess = new Chess();
+    let playerColor = 'w';
+    let aiElo = 2400;
+    let selectedSquare = null;
+    let legalMovesForSelected = [];
+    let pendingPromotion = null;
+    let isAiThinking = false;
+    let gameOverHandled = false;
+
+    // Piece base values & Piece-Square Tables (simplified positional evaluation)
+    const PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+    const PST_PAWN = [
+      [0,  0,  0,  0,  0,  0,  0,  0],
+      [50, 50, 50, 50, 50, 50, 50, 50],
+      [10, 10, 20, 30, 30, 20, 10, 10],
+      [5,  5, 10, 25, 25, 10,  5,  5],
+      [0,  0,  0, 20, 20,  0,  0,  0],
+      [5, -5,-10,  0,  0,-10, -5,  5],
+      [5, 10, 10,-20,-20, 10, 10,  5],
+      [0,  0,  0,  0,  0,  0,  0,  0]
+    ];
+
+    const PST_KNIGHT = [
+      [-50,-40,-30,-30,-30,-30,-40,-50],
+      [-40,-20,  0,  0,  0,  0,-20,-40],
+      [-30,  0, 10, 15, 15, 10,  0,-30],
+      [-30,  5, 15, 20, 20, 15,  5,-30],
+      [-30,  0, 15, 20, 20, 15,  0,-30],
+      [-30,  5, 10, 15, 15, 10,  5,-30],
+      [-40,-20,  0,  5,  5,  0,-20,-40],
+      [-50,-40,-30,-30,-30,-30,-40,-50]
+    ];
+
+    function evaluateBoard(gameInstance) {
+      if (gameInstance.in_checkmate()) {
+        return gameInstance.turn() === 'w' ? -99999 : 99999;
+      }
+      if (gameInstance.in_draw() || gameInstance.in_stalemate() || gameInstance.in_threefold_repetition()) {
+        return 0;
+      }
+      const board = gameInstance.board();
+      let total = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const piece = board[r][c];
+          if (!piece) continue;
+          let val = PIECE_VALUES[piece.type] || 0;
+          if (piece.type === 'p') {
+            val += piece.color === 'w' ? PST_PAWN[r][c] : PST_PAWN[7 - r][c];
+          } else if (piece.type === 'n') {
+            val += piece.color === 'w' ? PST_KNIGHT[r][c] : PST_KNIGHT[7 - r][c];
+          } else if (piece.type === 'b' || piece.type === 'q') {
+            // Slight center control bonus
+            const centerDist = Math.abs(3.5 - r) + Math.abs(3.5 - c);
+            val += Math.round((7 - centerDist) * 4);
+          }
+          total += piece.color === 'w' ? val : -val;
+        }
+      }
+      return total;
+    }
+
+    function orderMoves(moves) {
+      return moves.sort((a, b) => {
+        let scoreA = 0, scoreB = 0;
+        if (a.captured) scoreA += 10 * (PIECE_VALUES[a.captured] || 100) - (PIECE_VALUES[a.piece] || 100);
+        if (b.captured) scoreB += 10 * (PIECE_VALUES[b.captured] || 100) - (PIECE_VALUES[b.piece] || 100);
+        if (a.promotion) scoreA += 800;
+        if (b.promotion) scoreB += 800;
+        if (a.san.includes('+')) scoreA += 50;
+        if (b.san.includes('+')) scoreB += 50;
+        return scoreB - scoreA;
+      });
+    }
+
+    function minimax(gameInstance, depth, alpha, beta, isMaximizing) {
+      if (depth === 0 || gameInstance.game_over()) {
+        return evaluateBoard(gameInstance);
+      }
+      const moves = orderMoves(gameInstance.moves({ verbose: true }));
+      if (isMaximizing) {
+        let maxEval = -Infinity;
+        for (let i = 0; i < moves.length; i++) {
+          gameInstance.move(moves[i]);
+          const ev = minimax(gameInstance, depth - 1, alpha, beta, false);
+          gameInstance.undo();
+          if (ev > maxEval) maxEval = ev;
+          if (ev > alpha) alpha = ev;
+          if (beta <= alpha) break;
+        }
+        return maxEval;
+      } else {
+        let minEval = Infinity;
+        for (let i = 0; i < moves.length; i++) {
+          gameInstance.move(moves[i]);
+          const ev = minimax(gameInstance, depth - 1, alpha, beta, true);
+          gameInstance.undo();
+          if (ev < minEval) minEval = ev;
+          if (ev < beta) beta = ev;
+          if (beta <= alpha) break;
+        }
+        return minEval;
+      }
+    }
+
+    function computeBestMoveForElo(targetElo) {
+      const moves = chess.moves({ verbose: true });
+      if (moves.length === 0) return null;
+
+      // Low ELO introduces controlled blunder probability
+      if (targetElo < 900 && Math.random() < 0.55) {
+        return moves[Math.floor(Math.random() * moves.length)];
+      }
+      if (targetElo < 1400 && Math.random() < 0.25) {
+        return moves[Math.floor(Math.random() * moves.length)];
+      }
+
+      // Scale search depth based on ELO up to 100,000
+      let depth = 2;
+      if (targetElo >= 2200 && targetElo < 10000) depth = 3;
+      else if (targetElo >= 10000) depth = 3; // Depth 3 with move ordering & PST keeps browser responsive while playing sharp tactical chess
+
+      const isMaximizing = chess.turn() === 'w';
+      const ordered = orderMoves([...moves]);
+      let bestMove = ordered[0];
+      let bestValue = isMaximizing ? -Infinity : Infinity;
+
+      // Noise margin shrinks to 0 at high ELO
+      const noiseRange = targetElo >= 5000 ? 0 : Math.max(0, Math.round((3000 - targetElo) / 25));
+
+      for (let i = 0; i < ordered.length; i++) {
+        const move = ordered[i];
+        chess.move(move);
+        let boardVal = minimax(chess, depth - 1, -Infinity, Infinity, !isMaximizing);
+        chess.undo();
+
+        if (noiseRange > 0) {
+          boardVal += (Math.random() * noiseRange * 2) - noiseRange;
+        }
+
+        if (isMaximizing) {
+          if (boardVal > bestValue) {
+            bestValue = boardVal;
+            bestMove = move;
+          }
+        } else {
+          if (boardVal < bestValue) {
+            bestValue = boardVal;
+            bestMove = move;
+          }
+        }
+      }
+      return bestMove;
+    }
+
+    // ELO Calculation supporting progression up to 100,000 ELO
+    function calculateEloDelta(playerRating, opponentRating, score, hyperBoost) {
+      // Standard expected score formula with softened divisor for huge ELO gaps
+      const divisor = hyperBoost ? 2500 : 400;
+      const expected = 1 / (1 + Math.pow(10, (opponentRating - playerRating) / divisor));
+
+      let kFactor = 32;
+      if (hyperBoost) {
+        // Dynamic K-factor so players beating 15K-100K bots can climb meaningfully toward 100,000
+        const gapBonus = Math.max(1, Math.log10(Math.max(10, opponentRating)) * 18);
+        kFactor = Math.round(48 * gapBonus);
+        if (opponentRating >= 50000 && score === 1) kFactor = Math.max(kFactor, 2500);
+        else if (opponentRating >= 15000 && score === 1) kFactor = Math.max(kFactor, 850);
+      }
+
+      let delta = Math.round(kFactor * (score - expected));
+      if (score === 1 && delta < 12) delta = 12;
+      if (score === 0 && delta > -8) delta = -8;
+      return delta;
+    }
+
+    // ----------------------------------------------------------------------------
+    // 4. THREE.JS 3D CHESSBOARD & PROCEDURAL PIECES ENGINE
+    // ----------------------------------------------------------------------------
+    const canvas = document.getElementById('chess-canvas');
+    const wrapper = document.getElementById('canvas-wrapper');
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(42, wrapper.clientWidth / wrapper.clientHeight, 0.1, 100);
+    camera.position.set(0, 10.5, 10.5);
+
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(wrapper.clientWidth, wrapper.clientHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    // OrbitControls
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 6;
+    controls.maxDistance = 24;
+    controls.maxPolarAngle = Math.PI / 2 - 0.08;
+    controls.target.set(0, 0, 0);
+
+    // Three-Point Studio Lighting + Rim Accent
+    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.55);
+    scene.add(ambientLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    keyLight.position.set(7, 14, 9);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 2048;
+    keyLight.shadow.mapSize.height = 2048;
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 35;
+    const d = 7;
+    keyLight.shadow.camera.left = -d;
+    keyLight.shadow.camera.right = d;
+    keyLight.shadow.camera.top = d;
+    keyLight.shadow.camera.bottom = -d;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.PointLight(0x38bdf8, 0.65, 30);
+    fillLight.position.set(-9, 7, -6);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.PointLight(0xa855f7, 0.55, 30);
+    rimLight.position.set(8, 5, -9);
+    scene.add(rimLight);
+
+    // Board Materials & Themes
+    const BOARD_THEMES = {
+      obsidian: {
+        light: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.15 }),
+        dark: new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.35 }),
+        frame: new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.65 })
+      },
+      royal: {
+        light: new THREE.MeshStandardMaterial({ color: 0xf3e5ab, roughness: 0.35, metalness: 0.05 }),
+        dark: new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.4, metalness: 0.08 }),
+        frame: new THREE.MeshStandardMaterial({ color: 0x2d1b0e, roughness: 0.3, metalness: 0.25 })
+      },
+      emerald: {
+        light: new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.1 }),
+        dark: new THREE.MeshStandardMaterial({ color: 0x065f46, roughness: 0.28, metalness: 0.25 }),
+        frame: new THREE.MeshStandardMaterial({ color: 0x022c22, roughness: 0.22, metalness: 0.5 })
+      }
+    };
+
+    const whitePieceMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.18,
+      metalness: 0.22
+    });
+
+    const blackPieceMat = new THREE.MeshStandardMaterial({
+      color: 0x18181b,
+      roughness: 0.22,
+      metalness: 0.58
+    });
+
+    // Groups
+    const boardGroup = new THREE.Group();
+    const piecesGroup = new THREE.Group();
+    const highlightsGroup = new THREE.Group();
+    scene.add(boardGroup);
+    scene.add(piecesGroup);
+    scene.add(highlightsGroup);
+
+    const squareMeshes = {}; // map 'e4' -> Mesh
+    const pieceMeshes = {};  // map 'e4' -> Group
+    const activeAnimations = [];
+
+    const SQUARE_SIZE = 1.15;
+    const BOARD_OFFSET = (7 * SQUARE_SIZE) / 2;
+
+    function squareToWorld(sq) {
+      const file = sq.charCodeAt(0) - 97; // 0..7 ('a'..'h')
+      const rank = parseInt(sq[1], 10) - 1; // 0..7 ('1'..'8')
+      const x = file * SQUARE_SIZE - BOARD_OFFSET;
+      const z = (7 - rank) * SQUARE_SIZE - BOARD_OFFSET;
+      return new THREE.Vector3(x, 0, z);
+    }
+
+    function buildBoard(themeKey = 'obsidian') {
+      while (boardGroup.children.length > 0) {
+        boardGroup.remove(boardGroup.children[0]);
+      }
+      const theme = BOARD_THEMES[themeKey] || BOARD_THEMES.obsidian;
+
+      // Outer Frame Pedestal
+      const frameSize = SQUARE_SIZE * 8 + 0.9;
+      const frameGeo = new THREE.BoxGeometry(frameSize, 0.42, frameSize);
+      const frameMesh = new THREE.Mesh(frameGeo, theme.frame);
+      frameMesh.position.y = -0.24;
+      frameMesh.receiveShadow = true;
+      boardGroup.add(frameMesh);
+
+      // Glowing Trim Ring
+      const trimGeo = new THREE.BoxGeometry(frameSize + 0.06, 0.06, frameSize + 0.06);
+      const trimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 });
+      const trimMesh = new THREE.Mesh(trimGeo, trimMat);
+      trimMesh.position.y = -0.05;
+      boardGroup.add(trimMesh);
+
+      // 64 Squares
+      const sqGeo = new THREE.BoxGeometry(SQUARE_SIZE, 0.12, SQUARE_SIZE);
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const fileChar = String.fromCharCode(97 + f);
+          const rankChar = String(r + 1);
+          const sqName = fileChar + rankChar;
+          const isLight = (r + f) % 2 === 1;
+          const mesh = new THREE.Mesh(sqGeo, isLight ? theme.light : theme.dark);
+          const pos = squareToWorld(sqName);
+          mesh.position.set(pos.x, -0.06, pos.z);
+          mesh.receiveShadow = true;
+          mesh.userData = { square: sqName, isSquare: true };
+          boardGroup.add(mesh);
+          squareMeshes[sqName] = mesh;
+        }
+      }
+    }
+
+    // Procedural LatheGeometry Chess Piece Builder
+    function createPieceMesh(type, color) {
+      const mat = color === 'w' ? whitePieceMat : blackPieceMat;
+      const group = new THREE.Group();
+
+      const addLathe = (points, yOffset = 0) => {
+        const vecs = points.map(p => new THREE.Vector2(p[0], p[1]));
+        const geo = new THREE.LatheGeometry(vecs, 28);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.y = yOffset;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+        return mesh;
+      };
+
+      // Base Pedestal shared by all pieces
+      const basePts = [
+        [0, 0], [0.42, 0], [0.42, 0.08], [0.36, 0.14], [0.38, 0.18], [0.28, 0.24]
+      ];
+
+      if (type === 'p') {
+        addLathe([...basePts, [0.22, 0.32], [0.15, 0.62], [0.22, 0.68], [0.14, 0.72]]);
+        const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 24, 24), mat);
+        head.position.y = 0.88;
+        head.castShadow = true;
+        group.add(head);
+      } else if (type === 'r') {
+        addLathe([...basePts, [0.25, 0.34], [0.20, 0.85], [0.29, 0.94], [0.29, 1.12], [0.18, 1.12], [0.18, 1.02], [0, 1.02]]);
+        // Battlements
+        for (let i = 0; i < 4; i++) {
+          const angle = (i * Math.PI) / 2;
+          const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, 0.11), mat);
+          merlon.position.set(Math.cos(angle) * 0.22, 1.16, Math.sin(angle) * 0.22);
+          merlon.rotation.y = -angle;
+          merlon.castShadow = true;
+          group.add(merlon);
+        }
+      } else if (type === 'n') {
+        addLathe([...basePts, [0.26, 0.34], [0.22, 0.45]]);
+        // Sculpted Knight Body & Head
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.25, 0.55, 20), mat);
+        body.position.set(0, 0.68, -0.03);
+        body.rotation.x = 0.22;
+        body.castShadow = true;
+        group.add(body);
+
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.44), mat);
+        head.position.set(0, 0.98, 0.08);
+        head.rotation.x = 0.35;
+        head.castShadow = true;
+        group.add(head);
+
+        // Ears
+        [-0.07, 0.07].forEach(xOff => {
+          const ear = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 12), mat);
+          ear.position.set(xOff, 1.16, -0.02);
+          ear.castShadow = true;
+          group.add(ear);
+        });
+      } else if (type === 'b') {
+        addLathe([...basePts, [0.25, 0.34], [0.16, 0.85], [0.24, 0.92], [0.15, 0.98]]);
+        const mitre = new THREE.Mesh(new THREE.SphereGeometry(0.21, 24, 24), mat);
+        mitre.scale.set(0.92, 1.45, 0.92);
+        mitre.position.y = 1.18;
+        mitre.castShadow = true;
+        group.add(mitre);
+
+        const finial = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 16), mat);
+        finial.position.y = 1.5;
+        finial.castShadow = true;
+        group.add(finial);
+      } else if (type === 'q') {
+        addLathe([...basePts, [0.27, 0.36], [0.16, 1.05], [0.27, 1.15], [0.19, 1.24], [0.26, 1.38], [0, 1.35]]);
+        const crownOrb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 24, 24), mat);
+        crownOrb.position.y = 1.44;
+        crownOrb.castShadow = true;
+        group.add(crownOrb);
+
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 16), mat);
+        tip.position.y = 1.61;
+        group.add(tip);
+      } else if (type === 'k') {
+        addLathe([...basePts, [0.28, 0.38], [0.17, 1.12], [0.29, 1.24], [0.21, 1.34], [0.28, 1.48], [0, 1.46]]);
+        // Cross Finial
+        const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.28, 0.07), mat);
+        vBar.position.y = 1.64;
+        vBar.castShadow = true;
+        group.add(vBar);
+
+        const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.07, 0.07), mat);
+        hBar.position.y = 1.67;
+        hBar.castShadow = true;
+        group.add(hBar);
+      }
+
+      // Face Black pieces toward White
+      if (color === 'b') {
+        group.rotation.y = Math.PI;
+      }
+
+      return group;
+    }
+
+    function syncPiecesWithBoard(animatedMove = null) {
+      // Remove existing piece meshes
+      while (piecesGroup.children.length > 0) {
+        piecesGroup.remove(piecesGroup.children[0]);
+      }
+      Object.keys(pieceMeshes).forEach(k => delete pieceMeshes[k]);
+
+      const board = chess.board();
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const cell = board[r][f];
+          if (!cell) continue;
+          const sq = String.fromCharCode(97 + f) + (8 - r);
+          const mesh = createPieceMesh(cell.type, cell.color);
+          const targetPos = squareToWorld(sq);
+
+          if (animatedMove && animatedMove.to === sq) {
+            const startPos = squareToWorld(animatedMove.from);
+            mesh.position.copy(startPos);
+            activeAnimations.push({
+              mesh,
+              start: startPos.clone(),
+              end: targetPos.clone(),
+              progress: 0,
+              duration: 0.26
+            });
+          } else {
+            mesh.position.copy(targetPos);
+          }
+
+          mesh.traverse(child => {
+            if (child.isMesh) {
+              child.userData = { square: sq, isPiece: true };
+            }
+          });
+
+          piecesGroup.add(mesh);
+          pieceMeshes[sq] = mesh;
+        }
+      }
+      renderHighlights();
+    }
+
+    function renderHighlights(hintMove = null) {
+      while (highlightsGroup.children.length > 0) {
+        highlightsGroup.remove(highlightsGroup.children[0]);
+      }
+
+      const addRing = (sq, colorHex, opacity = 0.78, innerR = 0.25, outerR = 0.44) => {
+        const geo = new THREE.RingGeometry(innerR, outerR, 32);
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        const pos = squareToWorld(sq);
+        mesh.position.set(pos.x, 0.012, pos.z);
+        mesh.rotation.x = -Math.PI / 2;
+        highlightsGroup.add(mesh);
+      };
+
+      const addTileGlow = (sq, colorHex, opacity = 0.32) => {
+        const geo = new THREE.PlaneGeometry(SQUARE_SIZE * 0.94, SQUARE_SIZE * 0.94);
+        const mat = new THREE.MeshBasicMaterial({
+          color: colorHex,
+          transparent: true,
+          opacity
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        const pos = squareToWorld(sq);
+        mesh.position.set(pos.x, 0.008, pos.z);
+        mesh.rotation.x = -Math.PI / 2;
+        highlightsGroup.add(mesh);
+      };
+
+      // Highlight Last Move
+      const hist = chess.history({ verbose: true });
+      if (hist.length > 0) {
+        const last = hist[hist.length - 1];
+        addTileGlow(last.from, 0x38bdf8, 0.22);
+        addTileGlow(last.to, 0x38bdf8, 0.30);
+      }
+
+      // Highlight Hint Move if requested
+      if (hintMove) {
+        addRing(hintMove.from, 0xfbbf24, 0.9, 0.35, 0.48);
+        addRing(hintMove.to, 0xfbbf24, 0.9, 0.22, 0.48);
+      }
+
+      // Highlight Selected Square & Legal Moves
+      if (selectedSquare) {
+        addTileGlow(selectedSquare, 0xa855f7, 0.45);
+        addRing(selectedSquare, 0xd8b4fe, 0.95, 0.38, 0.48);
+
+        legalMovesForSelected.forEach(m => {
+          if (m.captured) {
+            addRing(m.to, 0xf43f5e, 0.88, 0.30, 0.48);
+          } else {
+            addRing(m.to, 0x10b981, 0.82, 0.12, 0.26);
+          }
+        });
+      }
+
+      // Highlight King in Check
+      if (chess.in_check()) {
+        const turnColor = chess.turn();
+        const b = chess.board();
+        for (let r = 0; r < 8; r++) {
+          for (let f = 0; f < 8; f++) {
+            const p = b[r][f];
+            if (p && p.type === 'k' && p.color === turnColor) {
+              const kingSq = String.fromCharCode(97 + f) + (8 - r);
+              addTileGlow(kingSq, 0xf43f5e, 0.55);
+              addRing(kingSq, 0xff0033, 0.95, 0.36, 0.50);
+            }
+          }
+        }
+      }
+    }
+
+    // Raycasting for Click & Touch Interactions
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      // Distinguish click/tap from camera orbit drag
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist > 6) return;
+
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const targets = [...piecesGroup.children, ...boardGroup.children];
+      const intersects = raycaster.intersectObjects(targets, true);
+
+      if (intersects.length > 0) {
+        let hitObj = intersects[0].object;
+        while (hitObj && !hitObj.userData.square && hitObj.parent) {
+          hitObj = hitObj.parent;
+        }
+        if (hitObj && hitObj.userData.square) {
+          handleSquareClick(hitObj.userData.square);
+        }
+      }
+    });
+
+    // ----------------------------------------------------------------------------
+    // 5. GAMEPLAY INTERACTION & MOVE EXECUTION
+    // ----------------------------------------------------------------------------
+    function handleSquareClick(sq) {
+      if (isAiThinking || chess.game_over()) return;
+      if (chess.turn() !== playerColor) return;
+
+      // Check if clicked square is a valid destination for selected piece
+      if (selectedSquare) {
+        const matchingMoves = legalMovesForSelected.filter(m => m.to === sq);
+        if (matchingMoves.length > 0) {
+          // Check if pawn promotion
+          if (matchingMoves[0].promotion) {
+            pendingPromotion = { from: selectedSquare, to: sq };
+            const promoModal = new bootstrap.Modal(document.getElementById('promotionModal'));
+            promoModal.show();
+            return;
+          }
+          executePlayerMove({ from: selectedSquare, to: sq });
+          return;
+        }
+      }
+
+      // Otherwise select own piece on that square
+      const piece = chess.get(sq);
+      if (piece && piece.color === playerColor) {
+        selectedSquare = sq;
+        legalMovesForSelected = chess.moves({ square: sq, verbose: true });
+        sfx.playTone(460, 0.05, 'sine', 0.08);
+        renderHighlights();
+      } else {
+        selectedSquare = null;
+        legalMovesForSelected = [];
+        renderHighlights();
+      }
+    }
+
+    function executePlayerMove(moveObj) {
+      const moveResult = chess.move(moveObj);
+      if (!moveResult) return;
+
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      playMoveSound(moveResult);
+      syncPiecesWithBoard(moveResult);
+      updateMatchUI(moveResult);
+
+      if (!checkGameEnd()) {
+        triggerAiTurn();
+      }
+    }
+
+    function triggerAiTurn() {
+      if (chess.game_over()) return;
+      isAiThinking = true;
+      document.getElementById('ai-thinking-badge').classList.remove('d-none');
+
+      setTimeout(() => {
+        const aiMove = computeBestMoveForElo(aiElo);
+        if (aiMove) {
+          const executed = chess.move(aiMove);
+          playMoveSound(executed);
+          syncPiecesWithBoard(executed);
+          updateMatchUI(executed);
+        }
+        isAiThinking = false;
+        document.getElementById('ai-thinking-badge').classList.add('d-none');
+        checkGameEnd();
+      }, 320);
+    }
+
+    function playMoveSound(move) {
+      if (chess.in_check()) sfx.check();
+      else if (move.captured) sfx.capture();
+      else if (move.flags.includes('k') || move.flags.includes('q')) sfx.castle();
+      else sfx.move();
+    }
+
+    function checkGameEnd() {
+      if (!chess.game_over()) return false;
+      if (gameOverHandled) return true;
+      gameOverHandled = true;
+
+      let title = "Draw Game";
+      let subtitle = "Match ended in a draw";
+      let icon = "🤝";
+      let score = 0.5;
+
+      if (chess.in_checkmate()) {
+        const winnerColor = chess.turn() === 'w' ? 'b' : 'w';
+        if (winnerColor === playerColor) {
+          title = "Checkmate — Victory!";
+          subtitle = `You defeated the ${aiElo.toLocaleString()} ELO Engine!`;
+          icon = "🏆";
+          score = 1;
+          sfx.victory();
+        } else {
+          title = "Checkmate — Defeat";
+          subtitle = `Outmaneuvered by ${aiElo.toLocaleString()} ELO Engine`;
+          icon = "💀";
+          score = 0;
+          sfx.defeat();
+        }
+      } else if (chess.in_stalemate()) {
+        title = "Stalemate";
+        subtitle = "No legal moves remaining";
+      } else if (chess.in_threefold_repetition()) {
+        title = "Threefold Repetition";
+        subtitle = "Draw by repeated position";
+      } else if (chess.insufficient_material()) {
+        title = "Insufficient Material";
+        subtitle = "Draw — neither side can force checkmate";
+      }
+
+      // Compute ELO change up to 100,000
+      const oldElo = appData.playerProfile.elo;
+      const hyperBoost = document.getElementById('hyper-elo-toggle').checked;
+      const delta = calculateEloDelta(oldElo, aiElo, score, hyperBoost);
+      const newElo = Math.max(100, Math.min(100000, oldElo + delta));
+
+      appData.playerProfile.elo = newElo;
+      if (score === 1) {
+        appData.playerProfile.wins += 1;
+        appData.playerProfile.streak = Math.max(1, appData.playerProfile.streak + 1);
+      } else if (score === 0) {
+        appData.playerProfile.losses += 1;
+        appData.playerProfile.streak = 0;
+      } else {
+        appData.playerProfile.draws += 1;
+      }
+
+      // Record match in JSON history
+      appData.matchHistory.unshift({
+        id: "match_" + Date.now(),
+        date: new Date().toLocaleDateString() + " " + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        opponent: `Aether AI (${aiElo.toLocaleString()} ELO)`,
+        opponentElo: aiElo,
+        result: score === 1 ? "WIN" : (score === 0 ? "LOSS" : "DRAW"),
+        eloDelta: delta,
+        newElo: newElo,
+        moves: chess.history().length
+      });
+
+      if (appData.matchHistory.length > 50) {
+        appData.matchHistory.pop();
+      }
+
+      saveAppData();
+
+      // Populate & Show Game Over Modal
+      document.getElementById('gameover-icon').textContent = icon;
+      document.getElementById('gameover-title').textContent = title;
+      document.getElementById('gameover-subtitle').textContent = subtitle;
+      document.getElementById('gameover-old-elo').textContent = oldElo.toLocaleString();
+      document.getElementById('gameover-new-elo').textContent = newElo.toLocaleString();
+
+      const deltaBadge = document.getElementById('gameover-elo-delta');
+      deltaBadge.textContent = (delta >= 0 ? `+${delta.toLocaleString()}` : delta.toLocaleString());
+      deltaBadge.className = `badge font-mono fs-6 ${delta >= 0 ? 'bg-success' : 'bg-danger'}`;
+
+      const tier = getEloTierInfo(newElo);
+      document.getElementById('gameover-new-tier').innerHTML = `
+        <span class="tier-badge ${tier.className}"><i class="bi ${tier.icon}"></i> ${tier.label}</span>
+      `;
+
+      const modal = new bootstrap.Modal(document.getElementById('gameOverModal'));
+      modal.show();
+      return true;
+    }
+
+    function startNewGame() {
+      chess.reset();
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      pendingPromotion = null;
+      isAiThinking = false;
+      gameOverHandled = false;
+      document.getElementById('ai-thinking-badge').classList.add('d-none');
+      syncPiecesWithBoard();
+      updateMatchUI(null);
+      setCameraPreset('default');
+
+      if (playerColor === 'b') {
+        triggerAiTurn();
+      }
+    }
+
+    // ----------------------------------------------------------------------------
+    // 6. UI UPDATERS (MOVE HISTORY, CAPTURED MATERIAL, LEADERBOARD, JSON)
+    // ----------------------------------------------------------------------------
+    function updateMatchUI(lastMove) {
+      // Turn & Status HUD
+      const turn = chess.turn();
+      const dot = document.getElementById('turn-indicator-dot');
+      const statusText = document.getElementById('game-status-text');
+
+      dot.style.background = turn === 'w' ? '#ffffff' : '#1e293b';
+      dot.style.border = turn === 'b' ? '1px solid #94a3b8' : 'none';
+
+      if (chess.in_checkmate()) {
+        statusText.textContent = `Checkmate! ${turn === 'w' ? 'Black' : 'White'} Wins`;
+        statusText.className = 'fw-bold text-warning';
+      } else if (chess.in_draw()) {
+        statusText.textContent = 'Match Drawn';
+        statusText.className = 'fw-bold text-info';
+      } else if (chess.in_check()) {
+        statusText.textContent = `${turn === 'w' ? 'White' : 'Black'} is in CHECK!`;
+        statusText.className = 'fw-bold text-danger';
+      } else {
+        statusText.textContent = `${turn === 'w' ? 'White' : 'Black'} to Move`;
+        statusText.className = 'fw-semibold text-white';
+      }
+
+      if (lastMove) {
+        document.getElementById('last-move-pill').textContent = `Last: ${lastMove.color === 'w' ? 'White' : 'Black'} ${lastMove.san}`;
+      } else {
+        document.getElementById('last-move-pill').textContent = `AI Opponent: ${aiElo.toLocaleString()} ELO`;
+      }
+
+      // Move History Table
+      const hist = chess.history();
+      const tbody = document.getElementById('move-history-body');
+      if (hist.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="3" class="text-center text-secondary py-3">Make your opening move on the 3D board</td></tr>`;
+      } else {
+        let rowsHtml = '';
+        for (let i = 0; i < hist.length; i += 2) {
+          const moveNum = Math.floor(i / 2) + 1;
+          const wMove = hist[i] || '';
+          const bMove = hist[i + 1] || '';
+          rowsHtml += `
+            <tr class="move-row">
+              <td class="text-secondary">${moveNum}.</td>
+              <td class="fw-semibold text-white">${wMove}</td>
+              <td class="fw-semibold text-info">${bMove}</td>
+            </tr>
+          `;
+        }
+        tbody.innerHTML = rowsHtml;
+        const container = document.getElementById('move-history-container');
+        container.scrollTop = container.scrollHeight;
+      }
+
+      // Captured Material & Score
+      updateCapturedPieces();
+    }
+
+    function updateCapturedPieces() {
+      const startCounts = { p: 8, n: 2, b: 2, r: 2, q: 1 };
+      const current = { w: { p: 0, n: 0, b: 0, r: 0, q: 0 }, b: { p: 0, n: 0, b: 0, r: 0, q: 0 } };
+      const b = chess.board();
+      for (let r = 0; r < 8; r++) {
+        for (let f = 0; f < 8; f++) {
+          const cell = b[r][f];
+          if (cell && cell.type !== 'k') {
+            current[cell.color][cell.type]++;
+          }
+        }
+      }
+
+      const unicodeMap = {
+        w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕' },
+        b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' }
+      };
+      const valMap = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+      let whiteCapturedStr = '';
+      let blackCapturedStr = '';
+      let whiteMatScore = 0;
+      let blackMatScore = 0;
+
+      ['q', 'r', 'b', 'n', 'p'].forEach(type => {
+        const lostByBlack = Math.max(0, startCounts[type] - current.b[type]);
+        const lostByWhite = Math.max(0, startCounts[type] - current.w[type]);
+        whiteCapturedStr += unicodeMap.b[type].repeat(lostByBlack);
+        blackCapturedStr += unicodeMap.w[type].repeat(lostByWhite);
+        whiteMatScore += lostByBlack * valMap[type];
+        blackMatScore += lostByWhite * valMap[type];
+      });
+
+      document.getElementById('captured-by-white').textContent = whiteCapturedStr || '—';
+      document.getElementById('captured-by-black').textContent = blackCapturedStr || '—';
+
+      const diff = whiteMatScore - blackMatScore;
+      const diffBadge = document.getElementById('material-diff-badge');
+      if (diff > 0) {
+        diffBadge.textContent = `White +${diff}`;
+        diffBadge.className = 'badge bg-info text-dark font-mono';
+      } else if (diff < 0) {
+        diffBadge.textContent = `Black +${Math.abs(diff)}`;
+        diffBadge.className = 'badge bg-purple text-white font-mono';
+        diffBadge.style.backgroundColor = '#7c3aed';
+      } else {
+        diffBadge.textContent = 'Even (0)';
+        diffBadge.className = 'badge bg-secondary font-mono';
+      }
+    }
+
+    function refreshAllUI() {
+      const p = appData.playerProfile;
+      const tier = getEloTierInfo(p.elo);
+
+      document.getElementById('player-display-name').textContent = p.name;
+      document.getElementById('player-avatar-letter').textContent = (p.name || 'A')[0].toUpperCase();
+      document.getElementById('player-elo-display').textContent = p.elo.toLocaleString();
+      document.getElementById('nav-player-elo').textContent = p.elo.toLocaleString();
+
+      const badgeHtml = `<i class="bi ${tier.icon}"></i> ${tier.label}`;
+      const pBadge = document.getElementById('player-tier-badge');
+      pBadge.className = `tier-badge ${tier.className}`;
+      pBadge.innerHTML = badgeHtml;
+
+      const navBadge = document.getElementById('nav-player-tier');
+      navBadge.className = `tier-badge ${tier.className}`;
+      navBadge.textContent = tier.label;
+
+      const pct = Math.min(100, (p.elo / 100000) * 100);
+      document.getElementById('elo-progress-pct').textContent = `${pct.toFixed(2)}%`;
+      document.getElementById('elo-progress-bar').style.width = `${Math.max(1.5, pct)}%`;
+
+      document.getElementById('stat-wins').textContent = p.wins;
+      document.getElementById('stat-losses').textContent = p.losses;
+      document.getElementById('stat-streak').textContent = p.streak;
+
+      // Build Combined Sorted Leaderboard (User + JSON Entities)
+      const combinedLeaderboard = [
+        {
+          id: p.id,
+          name: `${p.name} (YOU)`,
+          elo: p.elo,
+          wins: p.wins,
+          losses: p.losses,
+          draws: p.draws,
+          isUser: true
+        },
+        ...appData.leaderboard
+      ].sort((a, b) => b.elo - a.elo);
+
+      // Mini Leaderboard (Top 4 + User if lower)
+      const miniList = document.getElementById('mini-leaderboard-list');
+      const userRankIndex = combinedLeaderboard.findIndex(item => item.isUser);
+      const displaySlice = combinedLeaderboard.slice(0, 3);
+      if (userRankIndex >= 3) {
+        displaySlice.push({ ...combinedLeaderboard[userRankIndex], customRank: userRankIndex + 1 });
+      }
+
+      miniList.innerHTML = displaySlice.map((entry, idx) => {
+        const rank = entry.customRank || (idx + 1);
+        return `
+          <div class="glass-subcard px-2 py-1 d-flex justify-content-between align-items-center small ${entry.isUser ? 'border-info' : ''}">
+            <div class="text-truncate me-2">
+              <span class="font-mono text-secondary me-1">#${rank}</span>
+              <span class="${entry.isUser ? 'fw-bold text-info' : 'text-light'}">${entry.name}</span>
+            </div>
+            <span class="font-mono fw-bold text-warning">${entry.elo.toLocaleString()}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Full Leaderboard Modal Table
+      const fullTbody = document.getElementById('full-leaderboard-body');
+      fullTbody.innerHTML = combinedLeaderboard.map((entry, idx) => {
+        const t = getEloTierInfo(entry.elo);
+        return `
+          <tr class="${entry.isUser ? 'table-active border-start border-info border-3' : ''}">
+            <td class="font-mono fw-bold">#${idx + 1}</td>
+            <td class="fw-semibold ${entry.isUser ? 'text-info' : 'text-white'}">${entry.name}</td>
+            <td><span class="tier-badge ${t.className}"><i class="bi ${t.icon}"></i> ${t.label}</span></td>
+            <td class="font-mono fw-bold text-warning fs-6">${entry.elo.toLocaleString()}</td>
+            <td class="font-mono small text-secondary">${entry.wins}W / ${entry.losses}L / ${entry.draws || 0}D</td>
+          </tr>
+        `;
+      }).join('');
+
+      // Match History Modal Table
+      const histTbody = document.getElementById('match-history-body');
+      if (appData.matchHistory.length === 0) {
+        histTbody.innerHTML = `<tr><td colspan="5" class="text-center text-secondary py-4">No completed matches yet. Finish a game to record your ELO climb!</td></tr>`;
+      } else {
+        histTbody.innerHTML = appData.matchHistory.map(m => {
+          const badgeClass = m.result === 'WIN' ? 'bg-success' : (m.result === 'LOSS' ? 'bg-danger' : 'bg-secondary');
+          const deltaStr = m.eloDelta >= 0 ? `+${m.eloDelta.toLocaleString()}` : m.eloDelta.toLocaleString();
+          return `
+            <tr>
+              <td class="small text-secondary">${m.date}</td>
+              <td class="fw-semibold">${m.opponent}</td>
+              <td><span class="badge ${badgeClass}">${m.result}</span></td>
+              <td class="font-mono fw-bold ${m.eloDelta >= 0 ? 'text-success' : 'text-danger'}">${deltaStr} → ${m.newElo.toLocaleString()}</td>
+              <td class="font-mono small">${m.moves}</td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      // Update Live JSON Editor Textarea
+      document.getElementById('json-editor-textarea').value = JSON.stringify(appData, null, 2);
+    }
+
+    // ----------------------------------------------------------------------------
+    // 7. EVENT LISTENERS & CAMERA CONTROLS
+    // ----------------------------------------------------------------------------
+    function sliderToElo(sliderVal) {
+      // Exponential curve mapping 0..100 slider to 400..100,000 ELO
+      const minElo = 400;
+      const maxElo = 100000;
+      const normalized = sliderVal / 100;
+      const raw = minElo * Math.pow(maxElo / minElo, normalized);
+      if (raw < 2000) return Math.round(raw / 50) * 50;
+      if (raw < 10000) return Math.round(raw / 250) * 250;
+      return Math.round(raw / 1000) * 1000;
+    }
+
+    function eloToSlider(targetElo) {
+      const minElo = 400;
+      const maxElo = 100000;
+      const clamped = Math.max(minElo, Math.min(maxElo, targetElo));
+      return Math.round((Math.log(clamped / minElo) / Math.log(maxElo / minElo)) * 100);
+    }
+
+    function setAiElo(newAiElo) {
+      aiElo = Math.max(400, Math.min(100000, newAiElo));
+      document.getElementById('ai-elo-value').textContent = aiElo.toLocaleString();
+      document.getElementById('ai-elo-slider').value = eloToSlider(aiElo);
+
+      const tier = getEloTierInfo(aiElo);
+      const badge = document.getElementById('ai-tier-badge');
+      badge.className = `tier-badge ${tier.className}`;
+      badge.innerHTML = `<i class="bi ${tier.icon}"></i> ${tier.label}`;
+      updateMatchUI(null);
+    }
+
+    document.getElementById('ai-elo-slider').addEventListener('input', (e) => {
+      setAiElo(sliderToElo(parseInt(e.target.value, 10)));
+    });
+
+    document.querySelectorAll('.ai-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setAiElo(parseInt(btn.dataset.elo, 10));
+        showToast(`AI Engine tuned to ${aiElo.toLocaleString()} ELO`, 'info');
+      });
+    });
+
+    // Side Selection
+    document.getElementById('btn-side-white').addEventListener('click', () => {
+      playerColor = 'w';
+      document.getElementById('btn-side-white').classList.add('active');
+      document.getElementById('btn-side-black').classList.remove('active');
+      startNewGame();
+    });
+
+    document.getElementById('btn-side-black').addEventListener('click', () => {
+      playerColor = 'b';
+      document.getElementById('btn-side-black').classList.add('active');
+      document.getElementById('btn-side-white').classList.remove('active');
+      startNewGame();
+    });
+
+    // Theme Switcher
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        buildBoard(btn.dataset.theme);
+      });
+    });
+
+    // Camera Presets
+    function setCameraPreset(preset) {
+      const zSign = playerColor === 'w' ? 1 : -1;
+      if (preset === 'default') {
+        camera.position.set(0, 10.2, 10.2 * zSign);
+      } else if (preset === 'top') {
+        camera.position.set(0, 15.5, 0.01 * zSign);
+      } else if (preset === 'cinematic') {
+        camera.position.set(8.5 * zSign, 6.2, 8.5 * zSign);
+      } else if (preset === 'flip') {
+        camera.position.set(-camera.position.x, camera.position.y, -camera.position.z);
+      }
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+
+    document.querySelectorAll('.cam-preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+    });
+
+    // Game Action Buttons
+    document.getElementById('btn-new-game').addEventListener('click', () => {
+      startNewGame();
+      showToast('New 3D match initialized', 'info');
+    });
+
+    document.getElementById('btn-modal-rematch').addEventListener('click', () => {
+      startNewGame();
+    });
+
+    document.getElementById('btn-undo-move').addEventListener('click', () => {
+      if (isAiThinking || chess.history().length === 0) return;
+      chess.undo();
+      if (chess.turn() !== playerColor && chess.history().length > 0) {
+        chess.undo();
+      }
+      selectedSquare = null;
+      legalMovesForSelected = [];
+      gameOverHandled = false;
+      syncPiecesWithBoard();
+      updateMatchUI(null);
+      showToast('Reverted previous turn', 'warning');
+    });
+
+    document.getElementById('btn-hint-move').addEventListener('click', () => {
+      if (isAiThinking || chess.game_over() || chess.turn() !== playerColor) return;
+      const hint = computeBestMoveForElo(15000);
+      if (hint) {
+        renderHighlights(hint);
+        showToast(`Engine Hint: ${hint.from.toUpperCase()} → ${hint.to.toUpperCase()} (${hint.san})`, 'warning');
+      }
+    });
+
+    // Promotion Choice Handlers
+    document.querySelectorAll('.promo-choice').forEach(el => {
+      el.addEventListener('click', () => {
+        if (!pendingPromotion) return;
+        const promoModalEl = document.getElementById('promotionModal');
+        const modalInstance = bootstrap.Modal.getInstance(promoModalEl);
+        if (modalInstance) modalInstance.hide();
+
+        const moveData = {
+          from: pendingPromotion.from,
+          to: pendingPromotion.to,
+          promotion: el.dataset.piece
+        };
+        pendingPromotion = null;
+        executePlayerMove(moveData);
+      });
+    });
+
+    // Copy PGN
+    document.getElementById('btn-copy-pgn').addEventListener('click', () => {
+      const pgn = chess.pgn() || '1. *';
+      const tempInput = document.createElement('textarea');
+      tempInput.value = pgn;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+      showToast('Match PGN copied to clipboard!', 'success');
+    });
+
+    // Sound Toggle
+    document.getElementById('btn-sound-toggle').addEventListener('click', () => {
+      sfx.enabled = !sfx.enabled;
+      const icon = document.getElementById('sound-icon');
+      icon.className = sfx.enabled ? 'bi bi-volume-up-fill fs-6' : 'bi bi-volume-mute-fill fs-6 text-danger';
+      showToast(sfx.enabled ? 'Audio synthesizer enabled' : 'Audio muted', 'info');
+    });
+
+    // Player Name Edit
+    document.getElementById('btn-edit-name').addEventListener('click', () => {
+      document.getElementById('input-player-name').value = appData.playerProfile.name;
+      new bootstrap.Modal(document.getElementById('nameModal')).show();
+    });
+
+    document.getElementById('btn-save-name').addEventListener('click', () => {
+      const val = document.getElementById('input-player-name').value.trim();
+      if (val) {
+        appData.playerProfile.name = val;
+        saveAppData();
+        showToast(`Callsign updated to ${val}`, 'success');
+      }
+    });
+
+    // JSON Export / Import / Edit Handlers
+    function downloadJsonFile() {
+      const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `aether_chess_3d_elo_${appData.playerProfile.elo}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Exported JSON save & leaderboard file!', 'success');
+    }
+
+    document.getElementById('btn-quick-export').addEventListener('click', downloadJsonFile);
+    document.getElementById('btn-json-export-modal').addEventListener('click', downloadJsonFile);
+
+    document.getElementById('btn-quick-import').addEventListener('click', () => {
+      document.getElementById('json-file-input').click();
+    });
+
+    document.getElementById('json-file-input').addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const imported = JSON.parse(evt.target.result);
+          if (!imported.playerProfile || !Array.isArray(imported.leaderboard)) {
+            throw new Error('Invalid Aether Chess JSON schema');
+          }
+          appData = imported;
+          saveAppData();
+          showToast('JSON leaderboard & profile loaded successfully!', 'success');
+        } catch (err) {
+          showToast('Invalid JSON file format', 'danger');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-json-apply').addEventListener('click', () => {
+      try {
+        const edited = JSON.parse(document.getElementById('json-editor-textarea').value);
+        if (!edited.playerProfile || !Array.isArray(edited.leaderboard)) {
+          throw new Error('Missing playerProfile or leaderboard array');
+        }
+        appData = edited;
+        saveAppData();
+        showToast('Applied changes from JSON editor!', 'success');
+      } catch (err) {
+        showToast(`JSON Syntax Error: ${err.message}`, 'danger');
+      }
+    });
+
+    document.getElementById('btn-json-reset').addEventListener('click', () => {
+      appData = structuredClone(DEFAULT_JSON_DATA);
+      saveAppData();
+      showToast('Reset JSON database to factory defaults', 'warning');
+    });
+
+    // ----------------------------------------------------------------------------
+    // 8. RESPONSIVE RESIZE & ANIMATION LOOP
+    // ----------------------------------------------------------------------------
+    function handleResize() {
+      const w = wrapper.clientWidth;
+      const h = wrapper.clientHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', handleResize);
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      // Smooth parabolic hop animation for moving pieces
+      for (let i = activeAnimations.length - 1; i >= 0; i--) {
+        const anim = activeAnimations[i];
+        anim.progress += dt / anim.duration;
+        if (anim.progress >= 1) {
+          anim.mesh.position.copy(anim.end);
+          activeAnimations.splice(i, 1);
+        } else {
+          const t = anim.progress;
+          const ease = 1 - Math.pow(1 - t, 3);
+          anim.mesh.position.lerpVectors(anim.start, anim.end, ease);
+          anim.mesh.position.y = Math.sin(t * Math.PI) * 0.65;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    // Boot Application
+    window.onload = function () {
+      buildBoard('obsidian');
+      syncPiecesWithBoard();
+      setAiElo(2400);
+      refreshAllUI();
+      animate();
+    };
+  </script>
+</body>
+</html>
